@@ -24,8 +24,6 @@ import jakarta.inject.Inject;
 import jakarta.inject.Named;
 
 import static io.kestra.core.tenant.TenantService.MAIN_TENANT;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.notNullValue;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @KestraTest
@@ -99,16 +97,21 @@ public class AbstractMetaTest {
             triggeringFlowId
         );
 
-        var triggeredExecution = Await.until(
-            () -> candidates.stream()
-                .filter(candidate -> candidate.getTrigger() != null
-                    && execution.getId().equals(candidate.getTrigger().getVariables().get("executionId")))
-                .findFirst()
-                .orElse(null),
-            Duration.ofMillis(100),
-            Duration.ofSeconds(20)
-        );
-        assertThat(triggeredExecution, notNullValue());
+        try {
+            Await.until(
+                () -> candidates.stream()
+                    .filter(candidate -> candidate.getTrigger() != null
+                        && execution.getId().equals(candidate.getTrigger().getVariables().get("executionId")))
+                    .findFirst()
+                    .orElse(null),
+                Duration.ofMillis(100),
+                Duration.ofSeconds(20)
+            );
+        } catch (TimeoutException e) {
+            throw new TimeoutException(
+                "No execution of flow '" + notificationFlowId + "' triggered by execution '" + execution.getId() + "' within 20s"
+            );
+        }
 
         receive.blockLast();
 
