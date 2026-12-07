@@ -1,10 +1,8 @@
 package io.kestra.plugin.meta;
 
 import java.time.Duration;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.AfterAll;
@@ -24,12 +22,8 @@ import io.micronaut.context.ApplicationContext;
 import io.micronaut.runtime.server.EmbeddedServer;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
-import reactor.core.publisher.Flux;
 
 import static io.kestra.core.tenant.TenantService.MAIN_TENANT;
-import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.notNullValue;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @KestraTest
@@ -87,31 +81,37 @@ public class AbstractMetaTest {
     }
 
     protected Execution runAndCaptureExecution(String triggeringFlowId, String notificationFlowId) throws Exception {
-        CountDownLatch queueCount = new CountDownLatch(1);
-        AtomicReference<Execution> last = new AtomicReference<>();
+        // Other tests may trigger the same notification flow concurrently: keep every candidate and match on the triggering execution id.
+        var candidates = new CopyOnWriteArrayList<Execution>();
 
-        Flux<Execution> receive = TestsUtils.receive(executionQueue, execution ->
+        var receive = TestsUtils.receive(executionQueue, execution ->
         {
             if (execution.getLeft().getFlowId().equals(notificationFlowId)) {
-                last.set(execution.getLeft());
-                queueCount.countDown();
+                candidates.add(execution.getLeft());
             }
         });
 
-        Execution execution;
-
-        execution = runnerUtils.runOne(
+        var execution = runnerUtils.runOne(
             MAIN_TENANT,
             "io.kestra.tests",
             triggeringFlowId
         );
 
-        boolean await = queueCount.await(20, TimeUnit.SECONDS);
-        assertThat(await, is(true));
-
-        Execution triggeredExecution = last.get();
-        assertThat(triggeredExecution, notNullValue());
-        assertThat(triggeredExecution.getTrigger().getVariables().get("executionId"), is(execution.getId()));
+        try {
+            Await.until(
+                () -> candidates.stream()
+                    .filter(candidate -> candidate.getTrigger() != null
+                        && execution.getId().equals(candidate.getTrigger().getVariables().get("executionId")))
+                    .findFirst()
+                    .orElse(null),
+                Duration.ofMillis(100),
+                Duration.ofSeconds(20)
+            );
+        } catch (TimeoutException e) {
+            throw new TimeoutException(
+                "No execution of flow '" + notificationFlowId + "' triggered by execution '" + execution.getId() + "' within 20s"
+            );
+        }
 
         receive.blockLast();
 
