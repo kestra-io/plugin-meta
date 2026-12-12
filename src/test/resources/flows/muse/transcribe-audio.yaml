@@ -1,0 +1,13 @@
+id: muse_transcription
+namespace: company.team
+
+inputs:
+  - id: audio
+    type: FILE
+
+tasks:
+  - id: transcribe
+    type: io.kestra.plugin.meta.muse.TranscribeAudio
+    apiKey: "{{ secret('META_API_KEY') }}"
+    audio: "{{ inputs.audio }}"
+    mode: DIARIZATION

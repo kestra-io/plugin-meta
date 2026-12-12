@@ -1,0 +1,14 @@
+id: muse_edit_image
+namespace: company.team
+
+inputs:
+  - id: image
+    type: FILE
+
+tasks:
+  - id: edit
+    type: io.kestra.plugin.meta.muse.EditImage
+    apiKey: "{{ secret('META_API_KEY') }}"
+    image: "{{ inputs.image }}"
+    prompt: "Add a red hat to the subject"
+    outputFormat: png

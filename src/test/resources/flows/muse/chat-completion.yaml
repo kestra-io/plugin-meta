@@ -1,0 +1,12 @@
+id: muse_chat_completion
+namespace: company.team
+
+tasks:
+  - id: chat
+    type: io.kestra.plugin.meta.muse.ChatCompletion
+    apiKey: "{{ secret('META_API_KEY') }}"
+    messages:
+      - role: system
+        content: You are a helpful assistant.
+      - role: user
+        content: Explain how REST APIs work.

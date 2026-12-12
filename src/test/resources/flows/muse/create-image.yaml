@@ -1,0 +1,10 @@
+id: muse_create_image
+namespace: company.team
+
+tasks:
+  - id: generate
+    type: io.kestra.plugin.meta.muse.CreateImage
+    apiKey: "{{ secret('META_API_KEY') }}"
+    prompt: "A futuristic city at sunset"
+    n: 1
+    outputFormat: png
