@@ -4,35 +4,23 @@ Publish to Facebook and Instagram, send Messenger and WhatsApp messages, and int
 
 ## Authentication
 
-**Facebook posts and Messenger**: Set `pageId` (your Facebook Page ID) and `accessToken` (a page access token with the required permissions) on each task. Store `accessToken` in a [Kestra secret](https://kestra.io/docs/concepts/secret).
+**Facebook posts and Messenger**: Set `pageId` (your Facebook Page ID) and `accessToken` (a page access token with the required permissions) on each task. Store `accessToken` in a [Kestra secret](https://kestra.io/docs/concepts/secret) and set both on each task.
 
-**Instagram media**: Set `igId` (your Instagram professional account ID) and `accessToken`.
+**Instagram media**: Set `igId` (your Instagram professional account ID) and `accessToken`. The same token can cover both Facebook and Instagram if the account is connected to the same app.
 
 **WhatsApp**: Set `url` to a WhatsApp incoming webhook URL. Authentication is embedded in the URL.
 
 **Meta Muse**: Set `apiKey` to your Meta Muse API key. Store it as a Kestra secret and reference it with `{{ secret('META_API_KEY') }}`. The Muse tasks use the `https://api.meta.ai/v1` API base URL by default. You can override it with `baseUrl` when required.
 
-## Facebook and Instagram tasks
+## Tasks
 
-`facebook.posts.Create` publishes a post to a Facebook Page. Set `message` and optionally `link`.
+`facebook.posts.Create` publishes a post to a Facebook Page — set `message` and optionally `link`. `facebook.posts.Schedule` schedules a post by setting `scheduledPublishTime` (Unix timestamp or ISO-8601). `facebook.posts.List` retrieves recent posts; use `fields` to select Graph API fields and `fetchType` to control output format. `facebook.posts.Delete` removes posts by `postIds`. `facebook.posts.GetInsights` fetches engagement metrics for a list of `postIds`; use `metrics`, `period`, and `datePreset` to scope the data.
 
-`facebook.posts.Schedule` schedules a post using `scheduledPublishTime` (Unix timestamp or ISO-8601).
+`instagram.media.CreateImage` publishes a single image — set `imageUrl` to a public JPEG URL and optionally `caption`. `instagram.media.CreateVideo` publishes a video from `videoUrl`; set `videoType` to `REELS` to post as a reel. `instagram.media.CreateCarousel` publishes a multi-image carousel from a `mediaUrls` list (2–10 items). `instagram.media.GetInsights` fetches media performance metrics.
 
-`facebook.posts.List` retrieves recent posts. Use `fields` to select Graph API fields and `fetchType` to control output format.
+`messenger.MessengerExecution` sends a structured execution summary to one or more Messenger recipients identified by `recipientIds` (page-scoped user IDs). Set `textBody` for a direct message or use `templateUri` with `templateRenderMap` for a templated message.
 
-`facebook.posts.Delete` removes posts by `postIds`.
-
-`facebook.posts.GetInsights` fetches engagement metrics for a list of `postIds`.
-
-`instagram.media.CreateImage` publishes a single image from a public image URL. `instagram.media.CreateVideo` publishes a video or Reel. `instagram.media.CreateCarousel` publishes a carousel from 2–10 media URLs. `instagram.media.GetInsights` fetches media performance metrics.
-
-## Messenger and WhatsApp tasks
-
-`messenger.MessengerExecution` sends messages to Messenger recipients identified by page-scoped user IDs. Set `textBody` for a direct message or use `templateUri` with `templateRenderMap` for a templated message.
-
-`whatsapp.WhatsAppIncomingWebhook` sends a message through a WhatsApp webhook. Set `payload` to a JSON body in the WhatsApp Cloud API message format.
-
-`whatsapp.WhatsAppExecution` sends a structured execution summary and is designed for use with a Flow trigger in a dedicated monitoring namespace.
+`whatsapp.WhatsAppIncomingWebhook` sends a message via a WhatsApp webhook — set `payload` to a JSON body in the WhatsApp Cloud API message format. `whatsapp.WhatsAppExecution` sends a structured execution summary and is designed for use with a [Flow trigger](https://kestra.io/docs/workflow-components/triggers) in a dedicated monitoring namespace.
 
 ## Meta Muse tasks
 
@@ -60,9 +48,12 @@ tasks:
         content: Explain REST APIs.
 ```
 
+
 ### Image generation
 
 `muse.CreateImage` generates images from a text prompt. The generated image files are stored in Kestra internal storage, and their URIs are returned in the `images` output.
+
+Example:
 
 ```yaml
 id: muse_image
@@ -81,6 +72,9 @@ tasks:
 
 `muse.EditImage` edits an input image according to a text prompt. The `image` property accepts an external HTTP/HTTPS image URL, a Base64 data URL, or a Kestra internal storage URI.
 
+Example:
+
+
 ```yaml
 id: muse_image_edit
 namespace: company.team
@@ -94,11 +88,15 @@ tasks:
     outputFormat: PNG
 ```
 
+
 ### Audio transcription
 
 `muse.TranscribeAudio` transcribes an audio file from Kestra internal storage. It returns the transcript, session ID, audio duration, and speaker turns when available.
 
 The API expects a WAV file containing mono, 16-bit PCM audio sampled at 16 kHz or 24 kHz. The file must not exceed 10 minutes or 32 MB.
+
+Example:
+
 
 ```yaml
 id: muse_transcription
@@ -112,11 +110,12 @@ tasks:
     mode: DIARIZATION
 ```
 
+
 Supported transcription modes are `PUSH_TO_TALK`, `ENDPOINTING`, and `DIARIZATION`.
 
 ## Messenger endpoint
 
-`MessengerExecution` and `MessengerTemplate` send through the Meta Business SDK by default. `apiBaseUrl` and `apiVersion` configure the Graph API endpoint. Setting `url`, or any `options`, sends the request directly instead.
+`MessengerExecution` and `MessengerTemplate` send through the Meta Business SDK by default. `apiBaseUrl` (default `https://graph.facebook.com`) and `apiVersion` (default `v23.0`) configure the Graph API endpoint. Setting `url`, or any `options`, sends the request directly instead, because the SDK has no equivalent for custom timeouts or headers.
 
 ## Access tokens in request URLs
 
