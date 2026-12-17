@@ -12,7 +12,6 @@ import jakarta.inject.Inject;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class TranscribeAudioTest extends AbstractMuseTest {
 
@@ -41,7 +40,7 @@ class TranscribeAudioTest extends AbstractMuseTest {
             ))
             .audio(Property.ofValue(audioUri.toString()))
             .model(Property.ofValue("muse-voice-transcribe-1.0"))
-            .mode(Property.ofValue("DIARIZATION"))
+            .mode(Property.ofValue(TranscribeAudio.Mode.DIARIZATION))
             .build();
 
         TranscribeAudio.Output output = task.run(runContext);
@@ -105,29 +104,4 @@ class TranscribeAudioTest extends AbstractMuseTest {
         );
     }
 
-    @Test
-    void transcribeAudioRejectsInvalidMode() throws Exception {
-        RunContext runContext = runContextFactory.of();
-
-        TranscribeAudio task = TranscribeAudio.builder()
-            .apiKey(Property.ofValue("test-api-key"))
-            .baseUrl(Property.ofValue(
-                embeddedServer.getURL().toString() + "/v1"
-            ))
-            .audio(Property.ofValue("storage://test/audio.wav"))
-            .mode(Property.ofValue("INVALID_MODE"))
-            .build();
-
-        IllegalArgumentException exception = assertThrows(
-            IllegalArgumentException.class,
-            () -> task.run(runContext)
-        );
-
-        assertThat(
-            exception.getMessage(),
-            is("'mode' must be PUSH_TO_TALK, ENDPOINTING, or DIARIZATION.")
-        );
-
-        assertThat(MockMuseApiServer.lastRequestBody, nullValue());
-    }
 }

@@ -30,7 +30,7 @@ class CreateImageTest extends AbstractMuseTest {
             .prompt(Property.ofValue("A futuristic city at sunset"))
             .model(Property.ofValue("muse-image-1.0"))
             .n(Property.ofValue(1))
-            .outputFormat(Property.ofValue("png"))
+            .outputFormat(Property.ofValue(AbstractMuseImageTask.OutputFormat.PNG))
             .build();
 
         CreateImage.Output output = task.run(runContext);
@@ -68,29 +68,4 @@ class CreateImageTest extends AbstractMuseTest {
         );
     }
 
-    @Test
-    void createImageRejectsInvalidImageCount() throws Exception {
-        RunContext runContext = runContextFactory.of();
-
-        CreateImage task = CreateImage.builder()
-            .apiKey(Property.ofValue("test-api-key"))
-            .baseUrl(Property.ofValue(
-                embeddedServer.getURL().toString() + "/v1"
-            ))
-            .prompt(Property.ofValue("A futuristic city"))
-            .n(Property.ofValue(11))
-            .build();
-
-        IllegalArgumentException exception = assertThrows(
-            IllegalArgumentException.class,
-            () -> task.run(runContext)
-        );
-
-        assertThat(
-            exception.getMessage(),
-            is("'n' must be between 1 and 10.")
-        );
-
-        assertThat(MockMuseApiServer.lastRequestBody, nullValue());
-    }
 }

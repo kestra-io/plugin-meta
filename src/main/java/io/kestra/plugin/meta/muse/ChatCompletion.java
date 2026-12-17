@@ -5,9 +5,6 @@ import java.util.List;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 
-import io.kestra.core.http.HttpRequest;
-import io.kestra.core.http.HttpResponse;
-import io.kestra.core.http.client.HttpClient;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
@@ -21,12 +18,16 @@ import jakarta.validation.constraints.NotNull;
 
 import lombok.Builder;
 import lombok.Getter;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 
 @SuperBuilder
 @Getter
 @NoArgsConstructor
+@ToString
+@EqualsAndHashCode
 @Schema(
     title = "Muse Chat Completion",
     description = "Generate conversational responses using the Meta Muse API. If Contributor Mode is enabled in Meta, submitted content may be used to train or improve its models. Review Meta's data-use terms and avoid submitting sensitive or confidential information when this mode is enabled."
@@ -61,7 +62,7 @@ public class ChatCompletion extends AbstractMuseTask
 
     @Schema(
         title = "Model",
-        description = "Meta Muse language model used for chat completion."
+        description = "Meta Muse language model used for chat completion. Defaults to muse-spark-1.3."
     )
     @Builder.Default
     @PluginProperty(group = "main")
@@ -110,39 +111,9 @@ public class ChatCompletion extends AbstractMuseTask
             resolvedMessages
         );
 
-        String requestBody = JacksonMapper.ofJson()
-            .writeValueAsString(payload);
+        JsonNode root = postJson(runContext, "chat/completions", payload);
 
-        try (HttpClient httpClient = createHttpClient(runContext)) {
-
-            HttpRequest request = createAuthenticatedRequestBuilder(runContext)
-                .uri(buildUri(runContext, "chat/completions"))
-                .method("POST")
-                .addHeader("Content-Type", "application/json")
-                .body(
-                    HttpRequest.StringRequestBody.builder()
-                        .content(requestBody)
-                        .build()
-                )
-                .build();
-
-            HttpResponse<String> response = httpClient.request(
-                request,
-                String.class
-            );
-
-            int statusCode = response.getStatus().getCode();
-
-            if (statusCode < 200 || statusCode >= 300) {
-                throw new IllegalStateException(
-                    "Muse Chat API returned HTTP " + statusCode
-                );
-            }
-
-            JsonNode root = JacksonMapper.ofJson()
-                .readTree(response.getBody());
-
-            JsonNode choices = root.path("choices");
+        JsonNode choices = root.path("choices");
 
             if (!choices.isArray() || choices.isEmpty()) {
                 throw new IllegalStateException(
@@ -170,7 +141,6 @@ public class ChatCompletion extends AbstractMuseTask
                 .completionTokens(readInteger(usage, "completion_tokens"))
                 .totalTokens(readInteger(usage, "total_tokens"))
                 .build();
-        }
     }
 
     private static Integer readInteger(JsonNode node, String field) {

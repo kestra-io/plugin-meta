@@ -2,6 +2,8 @@ package io.kestra.plugin.meta.muse;
 
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Files;
+
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
@@ -32,7 +34,7 @@ class EditImageTest extends AbstractMuseTest {
             .prompt(Property.ofValue("Add a blue sky to the image"))
             .model(Property.ofValue("muse-image-1.0"))
             .n(Property.ofValue(1))
-            .outputFormat(Property.ofValue("png"))
+            .outputFormat(Property.ofValue(AbstractMuseImageTask.OutputFormat.PNG))
             .build();
 
         EditImage.Output output = task.run(runContext);
@@ -70,32 +72,43 @@ class EditImageTest extends AbstractMuseTest {
         );
     }
 
+
     @Test
-    void editImageRejectsInvalidImageCount() throws Exception {
+    void editImageResolvesInternalStorageUri() throws Exception {
+        RunContext runContext = runContextFactory.of();
+        var imageFile = runContext.workingDir().createTempFile(".png").toFile();
+        Files.write(imageFile.toPath(), new byte[] { 1, 2, 3 });
+        var imageUri = runContext.storage().putFile(imageFile);
+
+        EditImage task = EditImage.builder()
+            .apiKey(Property.ofValue("test-api-key"))
+            .baseUrl(Property.ofValue(embeddedServer.getURL().toString() + "/v1"))
+            .image(Property.ofValue(imageUri.toString()))
+            .prompt(Property.ofValue("Edit this image"))
+            .model(Property.ofValue("muse-image-1.0"))
+            .outputFormat(Property.ofValue(AbstractMuseImageTask.OutputFormat.PNG))
+            .build();
+
+        task.run(runContext);
+
+        assertThat(MockMuseApiServer.lastRequestBody, containsString("data:image/png;base64,"));
+    }
+
+    @Test
+    void editImageRejectsEmptyResponse() throws Exception {
+        MockMuseApiServer.emptyImageResponse = true;
         RunContext runContext = runContextFactory.of();
 
         EditImage task = EditImage.builder()
             .apiKey(Property.ofValue("test-api-key"))
-            .baseUrl(Property.ofValue(
-                embeddedServer.getURL().toString() + "/v1"
-            ))
-            .image(Property.ofValue(
-                "data:image/png;base64,SGVsbG8="
-            ))
+            .baseUrl(Property.ofValue(embeddedServer.getURL().toString() + "/v1"))
+            .image(Property.ofValue("data:image/png;base64,SGVsbG8="))
             .prompt(Property.ofValue("Edit this image"))
-            .n(Property.ofValue(11))
+            .model(Property.ofValue("muse-image-1.0"))
+            .outputFormat(Property.ofValue(AbstractMuseImageTask.OutputFormat.PNG))
             .build();
 
-        IllegalArgumentException exception = assertThrows(
-            IllegalArgumentException.class,
-            () -> task.run(runContext)
-        );
-
-        assertThat(
-            exception.getMessage(),
-            is("'n' must be between 1 and 10.")
-        );
-
-        assertThat(MockMuseApiServer.lastRequestBody, nullValue());
+        var exception = assertThrows(IllegalStateException.class, () -> task.run(runContext));
+        assertThat(exception.getMessage(), containsString("empty response"));
     }
 }

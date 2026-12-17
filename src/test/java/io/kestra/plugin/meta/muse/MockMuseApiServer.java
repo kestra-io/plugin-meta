@@ -20,6 +20,7 @@ public class MockMuseApiServer {
     public static volatile String lastRequestBody;
     public static volatile String lastContentType;
     public static volatile int responseStatus = 200;
+    public static volatile boolean emptyImageResponse = false;
 
     private static final String TEST_PNG_BASE64 =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=";
@@ -29,6 +30,7 @@ public class MockMuseApiServer {
         lastRequestBody = null;
         lastContentType = null;
         responseStatus = 200;
+        emptyImageResponse = false;
     }
 
     @Post("/chat/completions")
@@ -111,6 +113,9 @@ public class MockMuseApiServer {
     }
 
     private HttpResponse<String> imageResponse() {
+        if (emptyImageResponse) {
+            return HttpResponse.ok("");
+        }
         String response = """
             {
               "created": 1797072000,

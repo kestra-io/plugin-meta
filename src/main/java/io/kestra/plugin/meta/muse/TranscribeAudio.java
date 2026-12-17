@@ -1,6 +1,7 @@
 package io.kestra.plugin.meta.muse;
 
 import java.io.InputStream;
+import java.io.PushbackInputStream;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -17,6 +18,7 @@ import io.kestra.core.http.HttpResponse;
 import io.kestra.core.http.client.HttpClient;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
+import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
@@ -27,12 +29,16 @@ import jakarta.validation.constraints.NotNull;
 
 import lombok.Builder;
 import lombok.Getter;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 
 @SuperBuilder
 @Getter
 @NoArgsConstructor
+@ToString
+@EqualsAndHashCode
 @Schema(
     title = "Muse Audio Transcription",
     description = "Transcribe audio using the Meta Muse Audio API. If Contributor Mode is enabled in Meta, submitted content may be used to train or improve its models. Review Meta's data-use terms and avoid submitting sensitive or confidential information when this mode is enabled."
@@ -70,23 +76,36 @@ public class TranscribeAudio extends AbstractMuseTask
         description = "Kestra storage URI of the audio file to transcribe."
     )
     @NotNull
+    @PluginProperty(group = "source", internalStorageURI = true)
     private Property<String> audio;
 
     @Schema(
         title = "Model",
-        description = "Muse audio transcription model."
+        description = """
+        Muse audio transcription model. Defaults to muse-voice-transcribe-1.0.
+        """
     )
     @Builder.Default
+    @PluginProperty(group = "main")
     private Property<String> model =
         Property.ofValue(DEFAULT_MODEL);
 
     @Schema(
         title = "Transcription mode",
-        description = "Transcription mode: PUSH_TO_TALK, ENDPOINTING, or DIARIZATION."
+        description = """
+        Transcription mode: PUSH_TO_TALK, ENDPOINTING, or DIARIZATION. Defaults to PUSH_TO_TALK.
+        """
     )
     @Builder.Default
-    private Property<String> mode =
-        Property.ofValue("PUSH_TO_TALK");
+    @PluginProperty(group = "main")
+    private Property<Mode> mode =
+        Property.ofValue(Mode.PUSH_TO_TALK);
+
+    public enum Mode {
+        PUSH_TO_TALK,
+        ENDPOINTING,
+        DIARIZATION
+    }
 
     @Override
     public Output run(RunContext runContext)
@@ -104,61 +123,29 @@ public class TranscribeAudio extends AbstractMuseTask
             .filter(value -> !value.isBlank())
             .orElse(DEFAULT_MODEL);
 
-        String modeValue = runContext.render(this.mode)
-            .as(String.class)
-            .filter(value -> !value.isBlank())
-            .orElse("PUSH_TO_TALK")
-            .toUpperCase(Locale.ROOT);
+        Mode modeValue = runContext.render(this.mode)
+            .as(Mode.class)
+            .orElse(Mode.PUSH_TO_TALK);
 
-        if (!List.of(
-            "PUSH_TO_TALK",
-            "ENDPOINTING",
-            "DIARIZATION"
-        ).contains(modeValue)) {
-            throw new IllegalArgumentException(
-                "'mode' must be PUSH_TO_TALK, ENDPOINTING, or DIARIZATION."
-            );
-        }
+        String modeValueForApi = modeValue.name();
 
         URI audioUri = URI.create(audioValue);
 
-        byte[] audioBytes;
+        try (PushbackInputStream audioStream = new PushbackInputStream(runContext.storage().getFile(audioUri));
+             HttpClient httpClient = createHttpClient(runContext)) {
+            int firstByte = audioStream.read();
+            if (firstByte == -1) {
+                throw new IllegalArgumentException("The supplied audio file is empty.");
+            }
+            audioStream.unread(firstByte);
 
-        try (InputStream inputStream =
-                 runContext.storage().getFile(audioUri)) {
-            audioBytes = inputStream.readAllBytes();
-        }
+            TranscriptionRequest payload = new TranscriptionRequest(modelValue, "WAV", modeValueForApi);
+            String requestJson = JacksonMapper.ofJson().writeValueAsString(payload);
 
-        if (audioBytes.length == 0) {
-            throw new IllegalArgumentException(
-                "The supplied audio file is empty."
-            );
-        }
-
-        TranscriptionRequest payload = new TranscriptionRequest(
-            modelValue,
-            "WAV",
-            modeValue
-        );
-
-        String requestJson = JacksonMapper.ofJson()
-            .writeValueAsString(payload);
-
-        HttpEntity multipartEntity = MultipartEntityBuilder.create()
-            .addTextBody(
-                "request",
-                requestJson,
-                ContentType.APPLICATION_JSON
-            )
-            .addBinaryBody(
-                "audio",
-                audioBytes,
-                ContentType.create("audio/wav"),
-                "audio.wav"
-            )
-            .build();
-
-        try (HttpClient httpClient = createHttpClient(runContext)) {
+            HttpEntity multipartEntity = MultipartEntityBuilder.create()
+                .addTextBody("request", requestJson, ContentType.APPLICATION_JSON)
+                .addBinaryBody("audio", audioStream, ContentType.create("audio/wav"), "audio.wav")
+                .build();
 
             HttpRequest request =
                 createAuthenticatedRequestBuilder(runContext)
@@ -170,16 +157,13 @@ public class TranscribeAudio extends AbstractMuseTask
             HttpResponse<String> response =
                 httpClient.request(request, String.class);
 
-            int statusCode = response.getStatus().getCode();
-
-            if (statusCode < 200 || statusCode >= 300) {
-                throw new IllegalStateException(
-                    "Muse Audio API returned HTTP " + statusCode
-                );
+            String responseBody = response.getBody();
+            if (responseBody == null || responseBody.isBlank()) {
+                throw new IllegalStateException("empty response from Muse API");
             }
 
             JsonNode root = JacksonMapper.ofJson()
-                .readTree(response.getBody());
+                .readTree(responseBody);
 
             List<Turn> turns = JacksonMapper.ofJson()
                 .convertValue(
@@ -210,10 +194,15 @@ public class TranscribeAudio extends AbstractMuseTask
     }
 
     public record Turn(
+        @Schema(description = "Unique identifier of the transcription turn.")
         @JsonProperty("turnId") Integer turnId,
+        @Schema(description = "Start time of the turn in milliseconds.")
         @JsonProperty("startMs") Long startMs,
+        @Schema(description = "End time of the turn in milliseconds.")
         @JsonProperty("endMs") Long endMs,
+        @Schema(description = "Transcribed text for this turn.")
         @JsonProperty("transcript") String transcript,
+        @Schema(description = "Speaker identifier associated with this turn.")
         @JsonProperty("speaker") String speaker
     ) {
     }

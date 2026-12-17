@@ -39,13 +39,19 @@ Infrastructure dependencies (Docker Compose services):
 - `io.kestra.plugin.meta.messenger.MessengerExecution`
 - `io.kestra.plugin.meta.whatsapp.WhatsAppExecution`
 - `io.kestra.plugin.meta.whatsapp.WhatsAppIncomingWebhook`
+- `io.kestra.plugin.meta.muse.ChatCompletion`
+- `io.kestra.plugin.meta.muse.CreateImage`
+- `io.kestra.plugin.meta.muse.EditImage`
+- `io.kestra.plugin.meta.muse.TranscribeAudio`
 
 ### Project Structure
 
-```
+```text
 plugin-meta/
 ├── src/main/java/io/kestra/plugin/meta/whatsapp/
+├── src/main/java/io/kestra/plugin/meta/muse/
 ├── src/test/java/io/kestra/plugin/meta/whatsapp/
+├── src/test/java/io/kestra/plugin/meta/muse/
 ├── build.gradle
 └── README.md
 ```
@@ -54,12 +60,3 @@ plugin-meta/
 
 - https://kestra.io/docs/plugin-developer-guide
 - https://kestra.io/docs/plugin-developer-guide/contribution-guidelines
-
-
-
-
-### Muse AI Tasks
-- io.kestra.plugin.meta.muse.ChatCompletion
-- io.kestra.plugin.meta.muse.CreateImage
-- io.kestra.plugin.meta.muse.EditImage
-- io.kestra.plugin.meta.muse.TranscribeAudio

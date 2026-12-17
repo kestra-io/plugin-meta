@@ -23,17 +23,23 @@ import io.kestra.core.runners.RunContext;
 import io.kestra.core.serializers.JacksonMapper;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import lombok.Builder;
 import lombok.Getter;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 
 @SuperBuilder
 @Getter
 @NoArgsConstructor
+@ToString
+@EqualsAndHashCode
 @Schema(
     title = "Muse Image Editing",
     description = "Edit existing images using the Meta Muse Image API. If Contributor Mode is enabled in Meta, submitted content may be used to train or improve its models. Review Meta's data-use terms and avoid submitting sensitive or confidential information when this mode is enabled."
@@ -59,9 +65,8 @@ import lombok.experimental.SuperBuilder;
         )
     }
 )
-public class EditImage extends AbstractMuseTask implements RunnableTask<EditImage.Output> {
+public class EditImage extends AbstractMuseImageTask implements RunnableTask<EditImage.Output> {
 
-    private static final String DEFAULT_MODEL = "muse-image-1.0";
 
     @Schema(
         title = "Input image",
@@ -81,167 +86,18 @@ public class EditImage extends AbstractMuseTask implements RunnableTask<EditImag
     @PluginProperty(group = "main")
     protected Property<String> prompt;
 
-    @Schema(title = "Model", description = "Meta image editing model.")
-    @Builder.Default
-    @PluginProperty(group = "main")
-    protected Property<String> model = Property.ofValue(DEFAULT_MODEL);
-
-    @Schema(
-        title = "Number of images",
-        description = "Number of edited images to generate, from 1 to 10."
-    )
-    @Builder.Default
-    @PluginProperty(group = "main")
-    protected Property<Integer> n = Property.ofValue(1);
-
-    @Schema(
-        title = "Image size",
-        description = "Requested aspect ratio, for example 1024x1024 or 1792x1024."
-    )
-    @PluginProperty(group = "main")
-    protected Property<String> size;
-
-    @Schema(
-        title = "Output format",
-        description = "Image format: webp, png, or jpeg."
-    )
-    @Builder.Default
-    @PluginProperty(group = "main")
-    protected Property<String> outputFormat = Property.ofValue("webp");
 
     @Override
     public Output run(RunContext runContext) throws Exception {
-        String resolvedImage = runContext.render(this.image)
-            .as(String.class)
-            .filter(value -> !value.isBlank())
-            .orElseThrow(() -> new IllegalArgumentException("'image' is required."));
-
-        String resolvedPrompt = runContext.render(this.prompt)
-            .as(String.class)
-            .filter(value -> !value.isBlank())
-            .orElseThrow(() -> new IllegalArgumentException("'prompt' is required."));
-
-        String resolvedModel = runContext.render(this.model)
-            .as(String.class)
-            .orElse(DEFAULT_MODEL);
-
-        int resolvedN = runContext.render(this.n)
-            .as(Integer.class)
-            .orElse(1);
-
-        if (resolvedN < 1 || resolvedN > 10) {
-            throw new IllegalArgumentException("'n' must be between 1 and 10.");
-        }
-
-        String resolvedFormat = runContext.render(this.outputFormat)
-            .as(String.class)
-            .orElse("webp")
-            .toLowerCase(Locale.ROOT);
-
-        if (!List.of("png", "jpeg", "webp").contains(resolvedFormat)) {
-            throw new IllegalArgumentException(
-                "'outputFormat' must be png, jpeg, or webp."
-            );
-        }
-
-        String resolvedSize = runContext.render(this.size)
-            .as(String.class)
-            .orElse(null);
-
+        String resolvedImage = runContext.render(this.image).as(String.class).filter(value -> !value.isBlank()).orElseThrow(() -> new IllegalArgumentException("image is required."));
+        String resolvedPrompt = runContext.render(this.prompt).as(String.class).filter(value -> !value.isBlank()).orElseThrow(() -> new IllegalArgumentException("prompt is required."));
+        ImageSettings settings = resolveImageSettings(runContext);
         String imageUrl = resolveImageUrl(runContext, resolvedImage);
-
-        Request payload = new Request(
-            resolvedModel,
-            resolvedPrompt,
-            List.of(new ImageInput(imageUrl)),
-            resolvedN,
-            resolvedSize,
-            "b64_json",
-            resolvedFormat
-        );
-
-        String requestBody = JacksonMapper.ofJson()
-            .writeValueAsString(payload);
-
-        try (HttpClient httpClient = createHttpClient(runContext)) {
-            HttpRequest request = createAuthenticatedRequestBuilder(runContext)
-                .uri(buildUri(runContext, "images/edits"))
-                .method("POST")
-                .addHeader("Content-Type", "application/json")
-                .body(
-                    HttpRequest.StringRequestBody.builder()
-                        .content(requestBody)
-                        .build()
-                )
-                .build();
-
-            HttpResponse<String> response = httpClient.request(
-                request,
-                String.class
-            );
-
-            int statusCode = response.getStatus().getCode();
-
-            if (statusCode < 200 || statusCode >= 300) {
-                throw new IllegalStateException(
-                    "Muse Image Edit API returned HTTP " + statusCode
-                );
-            }
-
-            JsonNode root = JacksonMapper.ofJson()
-                .readTree(response.getBody());
-
-            JsonNode data = root.path("data");
-
-            if (!data.isArray() || data.isEmpty()) {
-                throw new IllegalStateException(
-                    "Muse Image Edit API returned no edited images."
-                );
-            }
-
-            List<URI> imageUris = new ArrayList<>();
-
-            for (JsonNode editedImage : data) {
-                String base64 = editedImage.path("b64_json").asText(null);
-
-                if (base64 == null || base64.isBlank()) {
-                    throw new IllegalStateException(
-                        "Muse Image Edit API response did not contain image data."
-                    );
-                }
-
-                byte[] imageBytes;
-
-                try {
-                    imageBytes = Base64.getDecoder().decode(base64);
-                } catch (IllegalArgumentException e) {
-                    throw new IllegalStateException(
-                        "Muse Image Edit API returned invalid Base64 image data.",
-                        e
-                    );
-                }
-
-                var tempFile = runContext.workingDir()
-                    .createTempFile("." + resolvedFormat)
-                    .toFile();
-
-                Files.write(tempFile.toPath(), imageBytes);
-
-                URI imageUri = runContext.storage().putFile(tempFile);
-                imageUris.add(imageUri);
-            }
-
-            return Output.builder()
-                .images(imageUris)
-                .model(root.path("model").asText(resolvedModel))
-                .outputFormat(root.path("output_format").asText(resolvedFormat))
-                .created(root.path("created").isNumber()
-                    ? root.path("created").asLong()
-                    : null)
-                .build();
-        }
+        Request payload = new Request(settings.model(), resolvedPrompt, List.of(new ImageInput(imageUrl)), settings.n(), settings.size(), "b64_json", settings.outputFormat());
+        JsonNode root = postJson(runContext, "images/edits", payload);
+        List<URI> imageUris = storeImages(runContext, root, "Muse Image Edit API", settings.outputFormat());
+        return Output.builder().images(imageUris).model(root.path("model").asText(settings.model())).outputFormat(root.path("output_format").asText(settings.outputFormat())).created(root.path("created").isNumber() ? root.path("created").asLong() : null).build();
     }
-
     private String resolveImageUrl(
         RunContext runContext,
         String input
