@@ -74,7 +74,7 @@ tasks:
     apiKey: "{{ secret('META_API_KEY') }}"
     prompt: "A futuristic city at sunset"
     n: 1
-    outputFormat: png
+    outputFormat: PNG
 ```
 
 ### Image editing
@@ -91,7 +91,7 @@ tasks:
     apiKey: "{{ secret('META_API_KEY') }}"
     image: "https://example.com/image.png"
     prompt: "Add a red hat to the subject"
-    outputFormat: png
+    outputFormat: PNG
 ```
 
 ### Audio transcription

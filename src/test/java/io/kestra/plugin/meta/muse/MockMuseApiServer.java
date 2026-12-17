@@ -1,8 +1,7 @@
 package io.kestra.plugin.meta.muse;
 
-import java.nio.charset.StandardCharsets;
-
 import io.micronaut.context.annotation.Requires;
+import io.micronaut.core.annotation.Nullable;
 import io.micronaut.http.HttpResponse;
 import io.micronaut.http.MediaType;
 import io.micronaut.http.annotation.Body;
@@ -10,7 +9,8 @@ import io.micronaut.http.annotation.Consumes;
 import io.micronaut.http.annotation.Controller;
 import io.micronaut.http.annotation.Header;
 import io.micronaut.http.annotation.Post;
-import jakarta.annotation.Nullable;
+
+import java.nio.charset.StandardCharsets;
 
 @Controller("/v1")
 @Requires(property = "mock.muse.enabled", value = "true")
@@ -21,6 +21,7 @@ public class MockMuseApiServer {
     public static volatile String lastContentType;
     public static volatile int responseStatus = 200;
     public static volatile boolean emptyImageResponse = false;
+    public static volatile boolean malformedImageResponse = false;
 
     private static final String TEST_PNG_BASE64 =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=";
@@ -31,6 +32,7 @@ public class MockMuseApiServer {
         lastContentType = null;
         responseStatus = 200;
         emptyImageResponse = false;
+        malformedImageResponse = false;
     }
 
     @Post("/chat/completions")
@@ -116,6 +118,18 @@ public class MockMuseApiServer {
         if (emptyImageResponse) {
             return HttpResponse.ok("");
         }
+
+        if (malformedImageResponse) {
+            return HttpResponse.ok("""
+                {
+                  "created": 1797072000,
+                  "model": "muse-image-1.0",
+                  "output_format": "png",
+                  "data": [{}]
+                }
+                """);
+        }
+
         String response = """
             {
               "created": 1797072000,

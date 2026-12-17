@@ -22,8 +22,7 @@ class EditImageTest extends AbstractMuseTest {
     void editImageSuccess() throws Exception {
         RunContext runContext = runContextFactory.of();
 
-        String inputImage =
-            "data:image/png;base64,SGVsbG8=";
+        String inputImage = "data:image/png;base64,SGVsbG8=";
 
         EditImage task = EditImage.builder()
             .apiKey(Property.ofValue("test-api-key"))
@@ -34,7 +33,9 @@ class EditImageTest extends AbstractMuseTest {
             .prompt(Property.ofValue("Add a blue sky to the image"))
             .model(Property.ofValue("muse-image-1.0"))
             .n(Property.ofValue(1))
-            .outputFormat(Property.ofValue(AbstractMuseImageTask.OutputFormat.PNG))
+            .outputFormat(Property.ofValue(
+                AbstractMuseImageTask.OutputFormat.PNG
+            ))
             .build();
 
         EditImage.Output output = task.run(runContext);
@@ -72,43 +73,96 @@ class EditImageTest extends AbstractMuseTest {
         );
     }
 
-
     @Test
     void editImageResolvesInternalStorageUri() throws Exception {
         RunContext runContext = runContextFactory.of();
-        var imageFile = runContext.workingDir().createTempFile(".png").toFile();
+
+        var imageFile = runContext.workingDir()
+            .createTempFile(".png")
+            .toFile();
+
         Files.write(imageFile.toPath(), new byte[] { 1, 2, 3 });
+
         var imageUri = runContext.storage().putFile(imageFile);
 
         EditImage task = EditImage.builder()
             .apiKey(Property.ofValue("test-api-key"))
-            .baseUrl(Property.ofValue(embeddedServer.getURL().toString() + "/v1"))
+            .baseUrl(Property.ofValue(
+                embeddedServer.getURL().toString() + "/v1"
+            ))
             .image(Property.ofValue(imageUri.toString()))
             .prompt(Property.ofValue("Edit this image"))
             .model(Property.ofValue("muse-image-1.0"))
-            .outputFormat(Property.ofValue(AbstractMuseImageTask.OutputFormat.PNG))
+            .outputFormat(Property.ofValue(
+                AbstractMuseImageTask.OutputFormat.PNG
+            ))
             .build();
 
         task.run(runContext);
 
-        assertThat(MockMuseApiServer.lastRequestBody, containsString("data:image/png;base64,"));
+        assertThat(
+            MockMuseApiServer.lastRequestBody,
+            containsString("data:image/png;base64,AQID")
+        );
     }
 
     @Test
     void editImageRejectsEmptyResponse() throws Exception {
         MockMuseApiServer.emptyImageResponse = true;
+
         RunContext runContext = runContextFactory.of();
 
         EditImage task = EditImage.builder()
             .apiKey(Property.ofValue("test-api-key"))
-            .baseUrl(Property.ofValue(embeddedServer.getURL().toString() + "/v1"))
+            .baseUrl(Property.ofValue(
+                embeddedServer.getURL().toString() + "/v1"
+            ))
             .image(Property.ofValue("data:image/png;base64,SGVsbG8="))
             .prompt(Property.ofValue("Edit this image"))
             .model(Property.ofValue("muse-image-1.0"))
-            .outputFormat(Property.ofValue(AbstractMuseImageTask.OutputFormat.PNG))
+            .outputFormat(Property.ofValue(
+                AbstractMuseImageTask.OutputFormat.PNG
+            ))
             .build();
 
-        var exception = assertThrows(IllegalStateException.class, () -> task.run(runContext));
-        assertThat(exception.getMessage(), containsString("empty response"));
+        var exception = assertThrows(
+            IllegalStateException.class,
+            () -> task.run(runContext)
+        );
+
+        assertThat(
+            exception.getMessage(),
+            containsString("empty response")
+        );
+    }
+
+    @Test
+    void editImageRejectsMalformedResponse() throws Exception {
+        MockMuseApiServer.malformedImageResponse = true;
+
+        RunContext runContext = runContextFactory.of();
+
+        EditImage task = EditImage.builder()
+            .apiKey(Property.ofValue("test-api-key"))
+            .baseUrl(Property.ofValue(
+                embeddedServer.getURL().toString() + "/v1"
+            ))
+            .image(Property.ofValue("data:image/png;base64,SGVsbG8="))
+            .prompt(Property.ofValue("Edit this image"))
+            .model(Property.ofValue("muse-image-1.0"))
+            .outputFormat(Property.ofValue(
+                AbstractMuseImageTask.OutputFormat.PNG
+            ))
+            .build();
+
+        var exception = assertThrows(
+            IllegalStateException.class,
+            () -> task.run(runContext)
+        );
+
+        assertThat(
+            exception.getMessage(),
+            containsString("did not contain image data")
+        );
     }
 }

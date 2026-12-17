@@ -2,8 +2,6 @@ package io.kestra.plugin.meta.muse;
 
 import java.io.InputStream;
 import java.net.URI;
-import java.nio.file.Files;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
@@ -11,26 +9,20 @@ import java.util.Locale;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 
-import io.kestra.core.http.HttpRequest;
-import io.kestra.core.http.HttpResponse;
-import io.kestra.core.http.client.HttpClient;
 import io.kestra.core.models.annotations.Example;
 import io.kestra.core.models.annotations.Plugin;
 import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
-import io.kestra.core.serializers.JacksonMapper;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import lombok.Builder;
-import lombok.Getter;
 import lombok.EqualsAndHashCode;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import lombok.experimental.SuperBuilder;
@@ -42,7 +34,12 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode
 @Schema(
     title = "Muse Image Editing",
-    description = "Edit existing images using the Meta Muse Image API. If Contributor Mode is enabled in Meta, submitted content may be used to train or improve its models. Review Meta's data-use terms and avoid submitting sensitive or confidential information when this mode is enabled."
+    description = """
+        Edit existing images using the Meta Muse Image API.
+        If Contributor Mode is enabled in Meta, submitted content may be used
+        to train or improve its models. Review Meta's data-use terms and avoid
+        submitting sensitive or confidential information when this mode is enabled.
+        """
 )
 @Plugin(
     examples = {
@@ -60,49 +57,76 @@ import lombok.experimental.SuperBuilder;
                     image: "https://example.com/image.png"
                     prompt: "Add a red hat to the subject"
                     n: 1
-                    outputFormat: png
+                    outputFormat: PNG
                 """
         )
     }
 )
 public class EditImage extends AbstractMuseImageTask implements RunnableTask<EditImage.Output> {
 
-
-    @Schema(
-        title = "Input image",
-        description = "External HTTP/HTTPS image URL, Base64 data URL, or Kestra internal storage URI."
-    )
+    @Schema(title = "Input image", description = """
+        Image to edit. Accepts an external HTTP or HTTPS URL, a Base64 data URL,
+        or a Kestra internal storage URI. Internal storage images must use a
+        supported image extension: png, jpg, jpeg, or webp.
+        """)
     @NotNull
     @NotBlank
     @PluginProperty(group = "main")
     protected Property<String> image;
 
-    @Schema(
-        title = "Prompt",
-        description = "Instructions describing how the input image should be edited."
-    )
+    @Schema(title = "Prompt", description = """
+        Instructions describing how the input image should be edited.
+        Specify the desired changes while identifying the visual elements
+        that should be preserved.
+        """)
     @NotNull
     @NotBlank
     @PluginProperty(group = "main")
     protected Property<String> prompt;
 
-
     @Override
     public Output run(RunContext runContext) throws Exception {
-        String resolvedImage = runContext.render(this.image).as(String.class).filter(value -> !value.isBlank()).orElseThrow(() -> new IllegalArgumentException("image is required."));
-        String resolvedPrompt = runContext.render(this.prompt).as(String.class).filter(value -> !value.isBlank()).orElseThrow(() -> new IllegalArgumentException("prompt is required."));
-        ImageSettings settings = resolveImageSettings(runContext);
-        String imageUrl = resolveImageUrl(runContext, resolvedImage);
-        Request payload = new Request(settings.model(), resolvedPrompt, List.of(new ImageInput(imageUrl)), settings.n(), settings.size(), "b64_json", settings.outputFormat());
-        JsonNode root = postJson(runContext, "images/edits", payload);
-        List<URI> imageUris = storeImages(runContext, root, "Muse Image Edit API", settings.outputFormat());
-        return Output.builder().images(imageUris).model(root.path("model").asText(settings.model())).outputFormat(root.path("output_format").asText(settings.outputFormat())).created(root.path("created").isNumber() ? root.path("created").asLong() : null).build();
-    }
-    private String resolveImageUrl(
-        RunContext runContext,
-        String input
-    ) throws Exception {
+        var imageValue = runContext.render(this.image)
+            .as(String.class)
+            .filter(value -> !value.isBlank())
+            .orElseThrow(() -> new IllegalArgumentException("image is required."));
 
+        var promptValue = runContext.render(this.prompt)
+            .as(String.class)
+            .filter(value -> !value.isBlank())
+            .orElseThrow(() -> new IllegalArgumentException("prompt is required."));
+
+        var settings = resolveImageSettings(runContext);
+        var imageUrl = resolveImageUrl(runContext, imageValue);
+
+        var payload = new Request(
+            settings.model(),
+            promptValue,
+            List.of(new ImageInput(imageUrl)),
+            settings.n(),
+            settings.size(),
+            "b64_json",
+            settings.outputFormat()
+        );
+
+        JsonNode root = postJson(runContext, "images/edits", payload);
+
+        var imageUris = storeImages(
+            runContext,
+            root,
+            "Muse Image Edit API",
+            settings.outputFormat()
+        );
+
+        return Output.builder()
+            .images(imageUris)
+            .model(root.path("model").asText(settings.model()))
+            .outputFormat(root.path("output_format").asText(settings.outputFormat()))
+            .created(root.path("created").isNumber() ? root.path("created").asLong() : null)
+            .build();
+    }
+
+    private String resolveImageUrl(RunContext runContext, String input) throws Exception {
         if (input.startsWith("data:")) {
             return input;
         }
@@ -110,8 +134,7 @@ public class EditImage extends AbstractMuseImageTask implements RunnableTask<Edi
         URI inputUri = URI.create(input);
         String scheme = inputUri.getScheme();
 
-        if ("http".equalsIgnoreCase(scheme)
-            || "https".equalsIgnoreCase(scheme)) {
+        if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
             return input;
         }
 
@@ -179,19 +202,25 @@ public class EditImage extends AbstractMuseImageTask implements RunnableTask<Edi
     @Getter
     public static class Output implements io.kestra.core.models.tasks.Output {
 
-        @Schema(
-            title = "Edited image URIs",
-            description = "Kestra internal storage URIs of the edited images."
-        )
+        @Schema(title = "Edited image URIs", description = """
+            Kestra internal storage URIs of the edited images.
+            Each URI points to an edited image stored by the task.
+            """)
         private final List<URI> images;
 
-        @Schema(title = "Model", description = "Model used for image editing.")
+        @Schema(title = "Model", description = """
+            Model used by the Muse API to edit the input image.
+            """)
         private final String model;
 
-        @Schema(title = "Output format")
+        @Schema(title = "Output format", description = """
+            Format of the edited images, such as PNG, JPEG, or WEBP.
+            """)
         private final String outputFormat;
 
-        @Schema(title = "Creation timestamp")
+        @Schema(title = "Creation timestamp", description = """
+            Unix timestamp indicating when the image editing request was created.
+            """)
         private final Long created;
     }
 }

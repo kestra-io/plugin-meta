@@ -1,10 +1,8 @@
 package io.kestra.plugin.meta.muse;
 
-import java.io.InputStream;
 import java.io.PushbackInputStream;
 import java.net.URI;
 import java.util.List;
-import java.util.Locale;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -28,8 +26,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 
 import lombok.Builder;
-import lombok.Getter;
 import lombok.EqualsAndHashCode;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 import lombok.experimental.SuperBuilder;
@@ -41,7 +39,12 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode
 @Schema(
     title = "Muse Audio Transcription",
-    description = "Transcribe audio using the Meta Muse Audio API. If Contributor Mode is enabled in Meta, submitted content may be used to train or improve its models. Review Meta's data-use terms and avoid submitting sensitive or confidential information when this mode is enabled."
+    description = """
+        Transcribe audio using the Meta Muse Audio API.
+        If Contributor Mode is enabled in Meta, submitted content may be used
+        to train or improve its models. Review Meta's data-use terms and avoid
+        submitting sensitive or confidential information when this mode is enabled.
+        """
 )
 @Plugin(
     examples = {
@@ -71,35 +74,29 @@ public class TranscribeAudio extends AbstractMuseTask
 
     private static final String DEFAULT_MODEL = "muse-voice-transcribe-1.0";
 
-    @Schema(
-        title = "Audio file",
-        description = "Kestra storage URI of the audio file to transcribe."
-    )
+    @Schema(title = "Audio file", description = """
+        Kestra internal storage URI of the WAV audio file to transcribe.
+        The audio file is streamed to the Muse API rather than loaded entirely
+        into memory.
+        """)
     @NotNull
     @PluginProperty(group = "source", internalStorageURI = true)
     private Property<String> audio;
 
-    @Schema(
-        title = "Model",
-        description = """
+    @Schema(title = "Model", description = """
         Muse audio transcription model. Defaults to muse-voice-transcribe-1.0.
-        """
-    )
+        """)
     @Builder.Default
     @PluginProperty(group = "main")
-    private Property<String> model =
-        Property.ofValue(DEFAULT_MODEL);
+    private Property<String> model = Property.ofValue(DEFAULT_MODEL);
 
-    @Schema(
-        title = "Transcription mode",
-        description = """
-        Transcription mode: PUSH_TO_TALK, ENDPOINTING, or DIARIZATION. Defaults to PUSH_TO_TALK.
-        """
-    )
+    @Schema(title = "Transcription mode", description = """
+        Transcription mode: PUSH_TO_TALK, ENDPOINTING, or DIARIZATION.
+        Defaults to PUSH_TO_TALK.
+        """)
     @Builder.Default
     @PluginProperty(group = "main")
-    private Property<Mode> mode =
-        Property.ofValue(Mode.PUSH_TO_TALK);
+    private Property<Mode> mode = Property.ofValue(Mode.PUSH_TO_TALK);
 
     public enum Mode {
         PUSH_TO_TALK,
@@ -108,69 +105,79 @@ public class TranscribeAudio extends AbstractMuseTask
     }
 
     @Override
-    public Output run(RunContext runContext)
-        throws Exception {
-
-        String audioValue = runContext.render(this.audio)
+    public Output run(RunContext runContext) throws Exception {
+        var audioValue = runContext.render(this.audio)
             .as(String.class)
             .filter(value -> !value.isBlank())
-            .orElseThrow(() ->
-                new IllegalArgumentException("'audio' is required.")
-            );
+            .orElseThrow(() -> new IllegalArgumentException("'audio' is required."));
 
-        String modelValue = runContext.render(this.model)
+        var modelValue = runContext.render(this.model)
             .as(String.class)
             .filter(value -> !value.isBlank())
             .orElse(DEFAULT_MODEL);
 
-        Mode modeValue = runContext.render(this.mode)
+        var modeValue = runContext.render(this.mode)
             .as(Mode.class)
             .orElse(Mode.PUSH_TO_TALK);
 
-        String modeValueForApi = modeValue.name();
-
         URI audioUri = URI.create(audioValue);
 
-        try (PushbackInputStream audioStream = new PushbackInputStream(runContext.storage().getFile(audioUri));
-             HttpClient httpClient = createHttpClient(runContext)) {
+        try (
+            var audioStream = new PushbackInputStream(
+                runContext.storage().getFile(audioUri)
+            );
+            HttpClient httpClient = createHttpClient(runContext)
+        ) {
             int firstByte = audioStream.read();
+
             if (firstByte == -1) {
-                throw new IllegalArgumentException("The supplied audio file is empty.");
+                throw new IllegalArgumentException(
+                    "The supplied audio file is empty."
+                );
             }
+
             audioStream.unread(firstByte);
 
-            TranscriptionRequest payload = new TranscriptionRequest(modelValue, "WAV", modeValueForApi);
-            String requestJson = JacksonMapper.ofJson().writeValueAsString(payload);
+            var payload = new TranscriptionRequest(
+                modelValue,
+                "WAV",
+                modeValue.name()
+            );
+
+            String requestJson = JacksonMapper.ofJson()
+                .writeValueAsString(payload);
 
             HttpEntity multipartEntity = MultipartEntityBuilder.create()
                 .addTextBody("request", requestJson, ContentType.APPLICATION_JSON)
-                .addBinaryBody("audio", audioStream, ContentType.create("audio/wav"), "audio.wav")
+                .addBinaryBody(
+                    "audio",
+                    audioStream,
+                    ContentType.create("audio/wav"),
+                    "audio.wav"
+                )
                 .build();
 
-            HttpRequest request =
-                createAuthenticatedRequestBuilder(runContext)
-                    .uri(buildUri(runContext, "asr/transcribe"))
-                    .method("POST")
-                    .body(HttpRequest.RequestBody.from(multipartEntity))
-                    .build();
+            HttpRequest request = createAuthenticatedRequestBuilder(runContext)
+                .uri(buildUri(runContext, "asr/transcribe"))
+                .method("POST")
+                .body(HttpRequest.RequestBody.from(multipartEntity))
+                .build();
 
-            HttpResponse<String> response =
-                httpClient.request(request, String.class);
+            HttpResponse<String> response = httpClient.request(request, String.class);
 
             String responseBody = response.getBody();
+
             if (responseBody == null || responseBody.isBlank()) {
                 throw new IllegalStateException("empty response from Muse API");
             }
 
-            JsonNode root = JacksonMapper.ofJson()
-                .readTree(responseBody);
+            JsonNode root = JacksonMapper.ofJson().readTree(responseBody);
 
-            List<Turn> turns = JacksonMapper.ofJson()
-                .convertValue(
-                    root.path("turns"),
-                    JacksonMapper.ofJson().getTypeFactory()
-                        .constructCollectionType(List.class, Turn.class)
-                );
+            List<Turn> turns = JacksonMapper.ofJson().convertValue(
+                root.path("turns"),
+                JacksonMapper.ofJson().getTypeFactory()
+                    .constructCollectionType(List.class, Turn.class)
+            );
 
             return Output.builder()
                 .sessionId(root.path("sessionId").asText(null))
@@ -194,15 +201,29 @@ public class TranscribeAudio extends AbstractMuseTask
     }
 
     public record Turn(
-        @Schema(description = "Unique identifier of the transcription turn.")
+        @Schema(title = "Turn ID", description = """
+            Unique identifier of the transcription turn.
+            """)
         @JsonProperty("turnId") Integer turnId,
-        @Schema(description = "Start time of the turn in milliseconds.")
+
+        @Schema(title = "Start time", description = """
+            Start time of the transcription turn in milliseconds.
+            """)
         @JsonProperty("startMs") Long startMs,
-        @Schema(description = "End time of the turn in milliseconds.")
+
+        @Schema(title = "End time", description = """
+            End time of the transcription turn in milliseconds.
+            """)
         @JsonProperty("endMs") Long endMs,
-        @Schema(description = "Transcribed text for this turn.")
+
+        @Schema(title = "Transcript", description = """
+            Text transcribed for this turn.
+            """)
         @JsonProperty("transcript") String transcript,
-        @Schema(description = "Speaker identifier associated with this turn.")
+
+        @Schema(title = "Speaker", description = """
+            Speaker identifier associated with this transcription turn.
+            """)
         @JsonProperty("speaker") String speaker
     ) {
     }
@@ -210,23 +231,34 @@ public class TranscribeAudio extends AbstractMuseTask
     @Builder
     @Getter
     public static class Output implements io.kestra.core.models.tasks.Output {
-        @Schema(title = "Transcription session ID")
+
+        @Schema(title = "Transcription session ID", description = """
+            Identifier of the transcription session returned by the Muse API.
+            """)
         @JsonProperty("sessionId")
         private final String sessionId;
 
-        @Schema(title = "Transcribed text")
+        @Schema(title = "Transcribed text", description = """
+            Complete transcription text returned by the Muse API.
+            """)
         @JsonProperty("transcript")
         private final String transcript;
 
-        @Schema(title = "Audio duration in milliseconds")
+        @Schema(title = "Audio duration", description = """
+            Duration of the supplied audio in milliseconds.
+            """)
         @JsonProperty("audioDurationMs")
         private final Long audioDurationMs;
 
-        @Schema(title = "Transcription turns")
+        @Schema(title = "Transcription turns", description = """
+            Individual transcription segments with timing and speaker information.
+            """)
         @JsonProperty("turns")
         private final List<Turn> turns;
 
-        @Schema(title = "Transcription model")
+        @Schema(title = "Transcription model", description = """
+            Model used by the Muse API to transcribe the audio.
+            """)
         @JsonProperty("model")
         private final String model;
     }

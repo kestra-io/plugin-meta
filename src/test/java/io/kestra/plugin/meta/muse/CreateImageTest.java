@@ -18,20 +18,24 @@ class CreateImageTest extends AbstractMuseTest {
     @Inject
     private RunContextFactory runContextFactory;
 
-    @Test
-    void createImageSuccess() throws Exception {
-        RunContext runContext = runContextFactory.of();
-
-        CreateImage task = CreateImage.builder()
+    private CreateImage createTask(int n) {
+        return CreateImage.builder()
             .apiKey(Property.ofValue("test-api-key"))
             .baseUrl(Property.ofValue(
                 embeddedServer.getURL().toString() + "/v1"
             ))
             .prompt(Property.ofValue("A futuristic city at sunset"))
             .model(Property.ofValue("muse-image-1.0"))
-            .n(Property.ofValue(1))
-            .outputFormat(Property.ofValue(AbstractMuseImageTask.OutputFormat.PNG))
+            .n(Property.ofValue(n))
+            .outputFormat(Property.ofExpression("{{ \"PNG\" }}"))
             .build();
+    }
+
+    @Test
+    void createImageSuccess() throws Exception {
+        RunContext runContext = runContextFactory.of();
+
+        CreateImage task = createTask(1);
 
         CreateImage.Output output = task.run(runContext);
 
@@ -68,4 +72,42 @@ class CreateImageTest extends AbstractMuseTest {
         );
     }
 
+    @Test
+    void createImageAcceptsMaximumN() throws Exception {
+        RunContext runContext = runContextFactory.of();
+
+        CreateImage task = createTask(10);
+
+        CreateImage.Output output = task.run(runContext);
+
+        assertThat(output, notNullValue());
+        assertThat(
+            MockMuseApiServer.lastRequestBody,
+            containsString("\"n\":10")
+        );
+    }
+
+    @Test
+    void createImageRejectsNBelowMinimum() throws Exception {
+        RunContext runContext = runContextFactory.of();
+
+        CreateImage task = createTask(0);
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> task.run(runContext)
+        );
+    }
+
+    @Test
+    void createImageRejectsNAboveMaximum() throws Exception {
+        RunContext runContext = runContextFactory.of();
+
+        CreateImage task = createTask(11);
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> task.run(runContext)
+        );
+    }
 }
