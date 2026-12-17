@@ -3,7 +3,8 @@
 ## What
 
 - Provides plugin components under `io.kestra.plugin.meta`.
-- Includes classes such as `WhatsAppIncomingWebhook`, `WhatsAppExecution`, `WhatsAppTemplate`, `MessagingType`.
+- Includes Facebook, Instagram, Messenger, WhatsApp, and Meta Muse AI integrations.
+- Muse AI tasks support chat completion, image generation, image editing, and audio transcription.
 
 ## Why
 
@@ -53,3 +54,12 @@ plugin-meta/
 
 - https://kestra.io/docs/plugin-developer-guide
 - https://kestra.io/docs/plugin-developer-guide/contribution-guidelines
+
+
+
+
+### Muse AI Tasks
+- io.kestra.plugin.meta.muse.ChatCompletion
+- io.kestra.plugin.meta.muse.CreateImage
+- io.kestra.plugin.meta.muse.EditImage
+- io.kestra.plugin.meta.muse.TranscribeAudio
