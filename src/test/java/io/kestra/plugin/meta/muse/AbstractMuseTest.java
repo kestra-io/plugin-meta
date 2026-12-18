@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInstance;
 
 import io.kestra.core.junit.annotations.KestraTest;
+import io.kestra.core.models.validations.ModelValidator;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.runtime.server.EmbeddedServer;
 import io.micronaut.test.support.TestPropertyProvider;
@@ -23,6 +24,9 @@ public abstract class AbstractMuseTest implements TestPropertyProvider {
 
     @Inject
     protected ApplicationContext applicationContext;
+
+    @Inject
+    protected ModelValidator modelValidator;
 
     protected EmbeddedServer embeddedServer;
 

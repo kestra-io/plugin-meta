@@ -4,7 +4,9 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import io.kestra.core.models.flows.Flow;
 import io.kestra.core.models.property.Property;
+import io.kestra.core.serializers.YamlParser;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
 import jakarta.inject.Inject;
@@ -109,5 +111,31 @@ class CreateImageTest extends AbstractMuseTest {
             IllegalArgumentException.class,
             () -> task.run(runContext)
         );
+    }
+    @Test
+    void imageTasksPassModelValidation() throws Exception {
+        Flow flow = YamlParser.parse(
+            """
+                id: muse_image_validation
+                namespace: io.kestra.tests
+                tasks:
+                  - id: create
+                    type: io.kestra.plugin.meta.muse.CreateImage
+                    apiKey: test-api-key
+                    baseUrl: https://api.example.com/v1
+                    prompt: Generate a test image
+                    n: 1
+                  - id: edit
+                    type: io.kestra.plugin.meta.muse.EditImage
+                    apiKey: test-api-key
+                    baseUrl: https://api.example.com/v1
+                    image: data:image/png;base64,SGVsbG8=
+                    prompt: Edit a test image
+                    n: 1
+                """,
+            Flow.class
+        );
+
+        assertThat(modelValidator.isValid(flow).isEmpty(), is(true));
     }
 }

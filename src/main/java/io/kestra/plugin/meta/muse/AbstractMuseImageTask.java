@@ -14,8 +14,6 @@ import io.kestra.core.models.annotations.PluginProperty;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.runners.RunContext;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -41,8 +39,6 @@ public abstract class AbstractMuseImageTask extends AbstractMuseTask {
     @Schema(title = "Number of images", description = """
         Number of images to generate, from 1 to 10. Defaults to 1.
         """)
-    @Min(1)
-    @Max(10)
     @Builder.Default
     @PluginProperty(group = "main")
     protected Property<Integer> n = Property.ofValue(1);
