@@ -17,7 +17,6 @@ import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import lombok.Builder;
@@ -70,7 +69,6 @@ public class EditImage extends AbstractMuseImageTask implements RunnableTask<Edi
         supported image extension: png, jpg, jpeg, or webp.
         """)
     @NotNull
-    @NotBlank
     @PluginProperty(group = "main")
     protected Property<String> image;
 
@@ -80,7 +78,6 @@ public class EditImage extends AbstractMuseImageTask implements RunnableTask<Edi
         that should be preserved.
         """)
     @NotNull
-    @NotBlank
     @PluginProperty(group = "main")
     protected Property<String> prompt;
 

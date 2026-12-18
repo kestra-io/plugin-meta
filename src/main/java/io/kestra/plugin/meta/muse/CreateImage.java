@@ -14,7 +14,6 @@ import io.kestra.core.models.tasks.RunnableTask;
 import io.kestra.core.runners.RunContext;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import lombok.Builder;
@@ -65,7 +64,6 @@ public class CreateImage extends AbstractMuseImageTask implements RunnableTask<C
         Provide the visual subject, style, composition, and other desired details.
         """)
     @NotNull
-    @NotBlank
     @PluginProperty(group = "main")
     protected Property<String> prompt;
 
