@@ -1,0 +1,8 @@
+group: io.kestra.plugin.meta.muse
+name: "muse"
+title: "Meta Muse"
+description: "Tasks that integrate Meta Muse AI capabilities into Kestra workflows."
+body: "Use a Meta Muse API key to generate chat completions, create images, edit existing images, and transcribe audio. Configure the API key as a secret and provide the required prompts, image inputs, or audio storage URI."
+videos: []
+createdBy: "Kestra Core Team"
+managedBy: "Kestra Core Team"

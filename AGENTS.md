@@ -3,7 +3,8 @@
 ## What
 
 - Provides plugin components under `io.kestra.plugin.meta`.
-- Includes classes such as `WhatsAppIncomingWebhook`, `WhatsAppExecution`, `WhatsAppTemplate`, `MessagingType`.
+- Includes Facebook, Instagram, Messenger, WhatsApp, and Meta Muse AI integrations.
+- Muse AI tasks support chat completion, image generation, image editing, and audio transcription.
 
 ## Why
 
@@ -38,13 +39,19 @@ Infrastructure dependencies (Docker Compose services):
 - `io.kestra.plugin.meta.messenger.MessengerExecution`
 - `io.kestra.plugin.meta.whatsapp.WhatsAppExecution`
 - `io.kestra.plugin.meta.whatsapp.WhatsAppIncomingWebhook`
+- `io.kestra.plugin.meta.muse.ChatCompletion`
+- `io.kestra.plugin.meta.muse.CreateImage`
+- `io.kestra.plugin.meta.muse.EditImage`
+- `io.kestra.plugin.meta.muse.TranscribeAudio`
 
 ### Project Structure
 
-```
+```text
 plugin-meta/
 ├── src/main/java/io/kestra/plugin/meta/whatsapp/
+├── src/main/java/io/kestra/plugin/meta/muse/
 ├── src/test/java/io/kestra/plugin/meta/whatsapp/
+├── src/test/java/io/kestra/plugin/meta/muse/
 ├── build.gradle
 └── README.md
 ```

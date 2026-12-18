@@ -1,8 +1,8 @@
 group: io.kestra.plugin.meta
 name: "meta"
 title: "Meta"
-description: "Tasks that automate Meta (Facebook and Instagram) publishing with the Graph API."
-body: "Provide a Meta access token and the relevant Page or Instagram Business IDs to create, schedule, list, or delete posts and media while retrieving insights for reporting across Facebook Pages and Instagram accounts."
+description: "Tasks for automating Meta platforms, including Facebook and Instagram publishing, messaging, WhatsApp notifications, and Muse AI capabilities."
+body: "Integrate Meta services into Kestra workflows. Automate Facebook and Instagram publishing, Messenger and WhatsApp messaging, and use Muse AI for chat completions, image generation, image editing, and audio transcription."
 videos: []
 createdBy: "Kestra Core Team"
 managedBy: "Kestra Core Team"
