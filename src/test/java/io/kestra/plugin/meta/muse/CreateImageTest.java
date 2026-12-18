@@ -1,14 +1,15 @@
 package io.kestra.plugin.meta.muse;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
 import io.kestra.core.models.flows.Flow;
 import io.kestra.core.models.property.Property;
-import io.kestra.core.serializers.YamlParser;
 import io.kestra.core.runners.RunContext;
 import io.kestra.core.runners.RunContextFactory;
+import io.kestra.core.serializers.YamlParser;
 import jakarta.inject.Inject;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -112,6 +113,7 @@ class CreateImageTest extends AbstractMuseTest {
             () -> task.run(runContext)
         );
     }
+
     @Test
     void imageTasksPassModelValidation() throws Exception {
         Flow flow = YamlParser.parse(
@@ -136,6 +138,6 @@ class CreateImageTest extends AbstractMuseTest {
             Flow.class
         );
 
-        assertThat(modelValidator.isValid(flow).isEmpty(), is(true));
+        assertThat(modelValidator.isValid(flow), is(Optional.empty()));
     }
 }
